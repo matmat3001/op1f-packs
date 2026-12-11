@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "version": 3,
+      "items": [
+        "Initial beta release: note repeater, scale quantizer, strum, arp, 5 swing styles, and velocity accents."
+      ]
+    }
+  ]
+}

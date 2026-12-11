@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "version": 6,
+      "items": [
+        "Initial beta release: dub siren synth engine with built-in tape dub delay and spring reverb."
+      ]
+    }
+  ]
+}

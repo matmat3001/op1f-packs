@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "version": 3,
+      "items": [
+        "Initial beta release: formant-preserving pitch shifter and vintage classic engine."
+      ]
+    }
+  ]
+}

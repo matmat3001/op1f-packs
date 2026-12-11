@@ -1,0 +1,10 @@
+{
+  "changes": [
+    {
+      "version": 2,
+      "items": [
+        "Initial beta release: Mid/Side and stereo imaging utility."
+      ]
+    }
+  ]
+}
