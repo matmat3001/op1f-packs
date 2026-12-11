@@ -1,0 +1,73 @@
+{
+  "about": "Ring The Alarm-inspired Dub Siren synth engine with built-in tape dub delay and spring reverb.",
+  "name": "dubsiren",
+  "version": 6,
+  "interface": 1,
+  "build": "build_dubsiren",
+  "sources": [
+    "packs/dubsiren/dubsiren.cpp",
+    "packs/dubsiren/dubsiren_card.s"
+  ],
+  "works_with": [],
+  "serves": [],
+  "exports": [],
+  "pictures": [],
+  "card": {
+    "level": 10,
+    "frame": "dubsiren_frame",
+    "pick": null,
+    "pictures": false,
+    "input": "dubsiren_input",
+    "folders": [],
+    "asks": [
+      {
+        "kind": "memory",
+        "name": "dub_mem",
+        "bytes": 1048576,
+        "align": 32
+      },
+      {
+        "kind": "engine",
+        "name": "dub siren",
+        "stereo": false,
+        "cycles": 32000,
+        "voice_bytes": 64,
+        "voice_align": 32,
+        "render": "dubsiren_render",
+        "reset": "dubsiren_reset",
+        "shown": "dubsiren_shown",
+        "params": [
+          { "name": "preset", "low": 0, "high": 5, "start": 0 },
+          { "name": "lfo rate", "low": 0, "high": 9, "start": 4 },
+          { "name": "dly time", "low": 0, "high": 7, "start": 5 },
+          { "name": "delay", "low": 0, "high": 100, "start": 50 },
+          { "name": "spare", "low": 0, "high": 1, "start": 0 },
+          { "name": "lfo depth", "low": 0, "high": 100, "start": 62 },
+          { "name": "spring", "low": 0, "high": 100, "start": 40 },
+          { "name": "feedback", "low": 0, "high": 100, "start": 72 }
+        ],
+        "sounds": [
+          { "name": "pull it up", "file": "pull_it_up.json" },
+          { "name": "riser", "file": "riser.json" },
+          { "name": "downer", "file": "downer.json" },
+          { "name": "swarm", "file": "swarm.json" },
+          { "name": "laser", "file": "laser.json" },
+          { "name": "air king", "file": "air_king.json" }
+        ]
+      },
+      {
+        "kind": "stage",
+        "name": "dub_fx",
+        "point": "instrument",
+        "cycles": 60000,
+        "listens": false,
+        "memory": "dub_mem",
+        "process": "dubsiren_stage"
+      }
+    ]
+  },
+  "marks": [],
+  "named": true,
+  "sum": true,
+  "path": null
+}

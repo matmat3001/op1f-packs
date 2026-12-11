@@ -1,0 +1,41 @@
+{
+  "name": "quantizer",
+  "version": 3,
+  "interface": 1,
+  "build": "quantizer",
+  "sources": [
+    "packs/quantizer/quantizer_card.s",
+    "packs/quantizer/quantizer.cpp"
+  ],
+  "card": {
+    "level": 6,
+    "frame": "quantizer_frame",
+    "pick": null,
+    "pictures": false,
+    "input": "quantizer_input",
+    "asks": [
+      {
+        "kind": "sequencer",
+        "name": "quantizer",
+        "tick": "quantizer_tick",
+        "key": "quantizer_key",
+        "run": "quantizer_run"
+      },
+      {
+        "kind": "options",
+        "name": "options",
+        "changed": "quantizer_option_changed",
+        "open": null,
+        "options": [
+          {
+            "name": "vel accents",
+            "choices": ["coupled", "always"],
+            "first": 0,
+            "category": "packs"
+          }
+        ]
+      }
+    ]
+  },
+  "all_midi": true
+}

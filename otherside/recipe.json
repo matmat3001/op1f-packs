@@ -1,0 +1,48 @@
+{
+  "about": "Mid/Side and stereo imaging utility.",
+  "name": "otherside",
+  "version": 2,
+  "interface": 1,
+  "build": "build_otherside",
+  "sources": [
+    "packs/otherside/otherside.cpp",
+    "packs/otherside/otherside_card.s"
+  ],
+  "works_with": [],
+  "serves": [],
+  "exports": [],
+  "pictures": [],
+  "card": {
+    "level": 10,
+    "frame": "otherside_frame",
+    "pick": null,
+    "pictures": false,
+    "input": "otherside_input",
+    "folders": [],
+    "asks": [
+      {
+        "kind": "effect",
+        "name": "otherside",
+        "rides": "delay",
+        "mono": false,
+        "tails": false,
+        "cycles": 35000,
+        "state_bytes": 65536,
+        "state_align": 32,
+        "process": "otherside_process",
+        "reset": "otherside_reset",
+        "shown": "otherside_shown",
+        "params": [
+          { "name": "solo", "low": 0, "high": 4, "start": 4 },
+          { "name": "swap", "low": 0, "high": 1, "start": 0 },
+          { "name": "sub", "low": 0, "high": 500, "start": 0 },
+          { "name": "width", "low": 0, "high": 400, "start": 100 }
+        ]
+      }
+    ]
+  },
+  "marks": [],
+  "named": true,
+  "sum": true,
+  "path": null
+}

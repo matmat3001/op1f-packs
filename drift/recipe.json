@@ -1,0 +1,48 @@
+{
+  "name": "drift",
+  "version": 1,
+  "interface": 1,
+  "build": "drift",
+  "sources": [
+    "packs/drift/drift_card.s",
+    "packs/drift/drift.cpp"
+  ],
+  "card": {
+    "level": 6,
+    "frame": "drift_frame",
+    "pick": null,
+    "pictures": false,
+    "input": "drift_input",
+    "asks": [
+      {
+        "kind": "sequencer",
+        "name": "drift",
+        "tick": "drift_tick",
+        "key": "drift_key",
+        "run": "drift_run",
+        "playing": "drift_playing"
+      },
+      {
+        "kind": "options",
+        "name": "options",
+        "changed": "drift_option_changed",
+        "open": null,
+        "options": [
+          {
+            "name": "swing style",
+            "choices": ["per-row", "global"],
+            "first": 0,
+            "category": "packs"
+          },
+          {
+            "name": "vel accents",
+            "choices": ["coupled", "always"],
+            "first": 0,
+            "category": "packs"
+          }
+        ]
+      }
+    ]
+  },
+  "all_midi": true
+}
