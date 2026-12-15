@@ -280,8 +280,8 @@ enum {
 };
 
 struct StageState {
-    int32_t dly_l[DLY_LEN];
-    int32_t dly_r[DLY_LEN];
+    int16_t dly_l[DLY_LEN];
+    int16_t dly_r[DLY_LEN];
     uint32_t write_pos;
     uint32_t cur_dly_q12;
     int32_t fb_lp_l, fb_lp_r;
@@ -304,6 +304,7 @@ struct StageState {
     uint32_t spread_i;
     uint32_t spread_ph;
 };
+static_assert(sizeof(StageState) <= 393216u, "StageState must fit 384 KiB");
 
 static inline void reset_stage(StageState* s) {
     if (!s) return;
@@ -325,6 +326,11 @@ static inline void process_stage(
     int stereo_spread = 0 // 1 = subtle Haas + auto-pan stereo spread
 ) {
     if (!s) return;
+    if (delay_mix <= 0 && spring_mix <= 0 && s->tail_energy == 0u) {
+        s->wet_energy = 0u;
+        s->wet_peak = 0u;
+        return;
+    }
 
     if (period < 1000000u) period = 60211200u;
     uint32_t beat_44k = mul_u32_shr(period, 3u, 13);
@@ -370,17 +376,21 @@ static inline void process_stage(
         uint32_t d_frac = s->cur_dly_q12 & 0xFFFu;
 
         uint32_t r0_l = (s->write_pos - d_int) & DLY_MASK;
-        uint32_t r1_l = (r0_l - 1u) & DLY_MASK;
-        int32_t dl0 = s->dly_l[r0_l] >> 16;
-        int32_t dl1 = s->dly_l[r1_l] >> 16;
-        int32_t tap_l = dl0 + (((dl1 - dl0) * (int32_t)d_frac) >> 12);
+        int32_t dl0 = s->dly_l[r0_l];
+        int32_t tap_l = dl0;
+        if (d_frac != 0u) {
+            int32_t dl1 = s->dly_l[(r0_l - 1u) & DLY_MASK];
+            tap_l += ((dl1 - dl0) * (int32_t)d_frac) >> 12;
+        }
 
         // Slight stereo offset on R tap (+11ms) for lush dub width
         uint32_t r0_r = (s->write_pos - d_int - 485u) & DLY_MASK;
-        uint32_t r1_r = (r0_r - 1u) & DLY_MASK;
-        int32_t dr0 = s->dly_r[r0_r] >> 16;
-        int32_t dr1 = s->dly_r[r1_r] >> 16;
-        int32_t tap_r = dr0 + (((dr1 - dr0) * (int32_t)d_frac) >> 12);
+        int32_t dr0 = s->dly_r[r0_r];
+        int32_t tap_r = dr0;
+        if (d_frac != 0u) {
+            int32_t dr1 = s->dly_r[(r0_r - 1u) & DLY_MASK];
+            tap_r += ((dr1 - dr0) * (int32_t)d_frac) >> 12;
+        }
 
         // Tape feedback tone: warm LP (~3.2kHz) + gentle HP (~90Hz) + soft saturation
         s->fb_lp_l += ((tap_l - s->fb_lp_l) * 11000) >> 15;
@@ -391,62 +401,65 @@ static inline void process_stage(
         s->fb_prev_l = s->fb_lp_l;
         s->fb_prev_r = s->fb_lp_r;
 
-        int32_t fb_l = soft_sat_q15((s->fb_hp_l * fb_q15) >> 15);
-        int32_t fb_r = soft_sat_q15((s->fb_hp_r * fb_q15) >> 15);
+        int32_t fb_l = clamp16((s->fb_hp_l * fb_q15) >> 15);
+        int32_t fb_r = clamp16((s->fb_hp_r * fb_q15) >> 15);
 
         // Cross-feedback subtle ping-pong + input feed (soft-saturated with headroom)
         int32_t wr_l = soft_sat_q15(in_l + ((fb_l * 29491) >> 15) + (fb_r >> 4));
         int32_t wr_r = soft_sat_q15(in_r + ((fb_r * 29491) >> 15) + (fb_l >> 4));
-        s->dly_l[s->write_pos] = wr_l << 16;
-        s->dly_r[s->write_pos] = wr_r << 16;
+        s->dly_l[s->write_pos] = (int16_t)wr_l;
+        s->dly_r[s->write_pos] = (int16_t)wr_r;
         s->write_pos = (s->write_pos + 1u) & DLY_MASK;
 
         int32_t dly_out_l = (tap_l * dly_wet_q15) >> 15;
         int32_t dly_out_r = (tap_r * dly_wet_q15) >> 15;
 
-        // Spring reverb fed by dry + delay repeats
-        int32_t spr_in = soft_sat_q15(((in_l + in_r) >> 2) + ((dly_out_l + dly_out_r) >> 3));
-        int32_t c0 = s->comb0[s->c0_i];
-        int32_t c1 = s->comb1[s->c1_i];
-        int32_t c2 = s->comb2[s->c2_i];
-        int32_t c3 = s->comb3[s->c3_i];
+        int32_t spr_out = 0;
+        if (spring_mix > 0) {
+            // Spring reverb fed by dry + delay repeats
+            int32_t spr_in = clamp16(((in_l + in_r) >> 2) + ((dly_out_l + dly_out_r) >> 3));
+            int32_t c0 = s->comb0[s->c0_i];
+            int32_t c1 = s->comb1[s->c1_i];
+            int32_t c2 = s->comb2[s->c2_i];
+            int32_t c3 = s->comb3[s->c3_i];
 
-        s->spr_lp0 += ((c0 - s->spr_lp0) * 16000) >> 15;
-        s->spr_lp1 += ((c1 - s->spr_lp1) * 15000) >> 15;
-        s->spr_lp2 += ((c2 - s->spr_lp2) * 14000) >> 15;
-        s->spr_lp3 += ((c3 - s->spr_lp3) * 13000) >> 15;
+            s->spr_lp0 += ((c0 - s->spr_lp0) * 16000) >> 15;
+            s->spr_lp1 += ((c1 - s->spr_lp1) * 15000) >> 15;
+            s->spr_lp2 += ((c2 - s->spr_lp2) * 14000) >> 15;
+            s->spr_lp3 += ((c3 - s->spr_lp3) * 13000) >> 15;
 
-        s->comb0[s->c0_i] = (int16_t)clamp16((spr_in >> 2) + ((s->spr_lp0 * 25500) >> 15));
-        s->comb1[s->c1_i] = (int16_t)clamp16((spr_in >> 2) + ((s->spr_lp1 * 25800) >> 15));
-        s->comb2[s->c2_i] = (int16_t)clamp16((spr_in >> 2) + ((s->spr_lp2 * 26100) >> 15));
-        s->comb3[s->c3_i] = (int16_t)clamp16((spr_in >> 2) + ((s->spr_lp3 * 26400) >> 15));
+            s->comb0[s->c0_i] = (int16_t)clamp16((spr_in >> 2) + ((s->spr_lp0 * 25500) >> 15));
+            s->comb1[s->c1_i] = (int16_t)clamp16((spr_in >> 2) + ((s->spr_lp1 * 25800) >> 15));
+            s->comb2[s->c2_i] = (int16_t)clamp16((spr_in >> 2) + ((s->spr_lp2 * 26100) >> 15));
+            s->comb3[s->c3_i] = (int16_t)clamp16((spr_in >> 2) + ((s->spr_lp3 * 26400) >> 15));
 
-        s->c0_i = (s->c0_i + 1u >= 1687u) ? 0u : s->c0_i + 1u;
-        s->c1_i = (s->c1_i + 1u >= 1931u) ? 0u : s->c1_i + 1u;
-        s->c2_i = (s->c2_i + 1u >= 2153u) ? 0u : s->c2_i + 1u;
-        s->c3_i = (s->c3_i + 1u >= 2411u) ? 0u : s->c3_i + 1u;
+            s->c0_i = (s->c0_i + 1u >= 1687u) ? 0u : s->c0_i + 1u;
+            s->c1_i = (s->c1_i + 1u >= 1931u) ? 0u : s->c1_i + 1u;
+            s->c2_i = (s->c2_i + 1u >= 2153u) ? 0u : s->c2_i + 1u;
+            s->c3_i = (s->c3_i + 1u >= 2411u) ? 0u : s->c3_i + 1u;
 
-        int32_t sum = (c0 + c1 + c2 + c3) >> 2;
+            int32_t sum = (c0 + c1 + c2 + c3) >> 2;
 
-        // 2 series allpasses for metallic spring chirp
-        int32_t a0_d = s->ap0[s->a0_i];
-        int32_t a0_in = clamp16(sum + ((a0_d * 16000) >> 15));
-        s->ap0[s->a0_i] = (int16_t)a0_in;
-        int32_t a0_out = clamp16(a0_d - ((a0_in * 16000) >> 15));
-        s->a0_i = (s->a0_i + 1u >= 347u) ? 0u : s->a0_i + 1u;
+            // 2 series allpasses for metallic spring chirp
+            int32_t a0_d = s->ap0[s->a0_i];
+            int32_t a0_in = clamp16(sum + ((a0_d * 16000) >> 15));
+            s->ap0[s->a0_i] = (int16_t)a0_in;
+            int32_t a0_out = clamp16(a0_d - ((a0_in * 16000) >> 15));
+            s->a0_i = (s->a0_i + 1u >= 347u) ? 0u : s->a0_i + 1u;
 
-        int32_t a1_d = s->ap1[s->a1_i];
-        int32_t a1_in = clamp16(a0_out + ((a1_d * 16000) >> 15));
-        s->ap1[s->a1_i] = (int16_t)a1_in;
-        int32_t a1_out = clamp16(a1_d - ((a1_in * 16000) >> 15));
-        s->a1_i = (s->a1_i + 1u >= 113u) ? 0u : s->a1_i + 1u;
+            int32_t a1_d = s->ap1[s->a1_i];
+            int32_t a1_in = clamp16(a0_out + ((a1_d * 16000) >> 15));
+            s->ap1[s->a1_i] = (int16_t)a1_in;
+            int32_t a1_out = clamp16(a1_d - ((a1_in * 16000) >> 15));
+            s->a1_i = (s->a1_i + 1u >= 113u) ? 0u : s->a1_i + 1u;
 
-        int32_t spr_out = (a1_out * spr_wet_q15) >> 15;
+            spr_out = (a1_out * spr_wet_q15) >> 15;
+        }
 
         int32_t wet_l = dly_out_l + spr_out;
         int32_t wet_r = dly_out_r - (spr_out >> 1) + (spr_out >> 2);
-        int32_t mix_l = soft_sat_q15(in_l + wet_l);
-        int32_t mix_r = soft_sat_q15(in_r + wet_r);
+        int32_t mix_l = clamp16(in_l + wet_l);
+        int32_t mix_r = clamp16(in_r + wet_r);
 
         left[i]  = mix_l << 16;
         right[i] = mix_r << 16;

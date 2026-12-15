@@ -273,100 +273,7 @@ static void draw_txt_center(void* canvas, int cx, int y, const char* txt, u32 co
     op_font_34::paint_aa(canvas, cx - (w >> 1), y, txt, col, h, gap, stroke, op1f_paint_mask);
 }
 
-// ---- 4x4 Subpixel Anti-Aliased Vector Canvas (Zero Float, Zero Division) ----
-enum {
-    AA_X0 = 16,
-    AA_Y0 = 14,
-    AA_W  = 448,
-    AA_H  = 196
-};
-
-static u16 g_aa_sub[AA_W * AA_H];
-static u8  g_aa_cov[AA_W * AA_H];
-static int g_aa_minx, g_aa_miny, g_aa_maxx, g_aa_maxy;
-
-static void aa_begin() {
-    g_aa_minx = AA_W;
-    g_aa_miny = AA_H;
-    g_aa_maxx = -1;
-    g_aa_maxy = -1;
-}
-
-static inline void aa_brush(int sx, int sy, int r) {
-    int min_x = (sx - r) >> 2;
-    int max_x = (sx + r) >> 2;
-    int min_y = (sy - r) >> 2;
-    int max_y = (sy + r) >> 2;
-    if (min_x < 0) min_x = 0;
-    if (min_y < 0) min_y = 0;
-    if (max_x >= AA_W) max_x = AA_W - 1;
-    if (max_y >= AA_H) max_y = AA_H - 1;
-    if (min_x > max_x || min_y > max_y) return;
-
-    if (min_x < g_aa_minx) g_aa_minx = min_x;
-    if (min_y < g_aa_miny) g_aa_miny = min_y;
-    if (max_x > g_aa_maxx) g_aa_maxx = max_x;
-    if (max_y > g_aa_maxy) g_aa_maxy = max_y;
-
-    int r2 = r * r + 1;
-    for (int dy = -r; dy <= r; ++dy) {
-        int y = sy + dy;
-        if (y < 0 || y >= (AA_H << 2)) continue;
-        int py = y >> 2;
-        int sy4 = (y & 3) << 2;
-        u16* row = &g_aa_sub[py * AA_W];
-        for (int dx = -r; dx <= r; ++dx) {
-            if (dx * dx + dy * dy > r2) continue;
-            int x = sx + dx;
-            if (x < 0 || x >= (AA_W << 2)) continue;
-            row[x >> 2] |= (u16)(1u << (sy4 + (x & 3)));
-        }
-    }
-}
-
-static void aa_line_scr(int x0, int y0, int x1, int y1, int r) {
-    int sx0 = (x0 - AA_X0) << 2;
-    int sy0 = (y0 - AA_Y0) << 2;
-    int sx1 = (x1 - AA_X0) << 2;
-    int sy1 = (y1 - AA_Y0) << 2;
-    int dx = (sx1 > sx0) ? (sx1 - sx0) : (sx0 - sx1);
-    int dy = (sy1 > sy0) ? (sy1 - sy0) : (sy0 - sy1);
-    int stepx = (sx0 < sx1) ? 1 : -1;
-    int stepy = (sy0 < sy1) ? 1 : -1;
-    int err = dx - dy;
-    for (;;) {
-        aa_brush(sx0, sy0, r);
-        if (sx0 == sx1 && sy0 == sy1) break;
-        int e2 = err << 1;
-        if (e2 > -dy) { err -= dy; sx0 += stepx; }
-        if (e2 < dx)  { err += dx; sy0 += stepy; }
-    }
-}
-
-
-static void aa_flush(void* canvas, u32 col) {
-    if (g_aa_maxx < g_aa_minx || g_aa_maxy < g_aa_miny) return;
-    static const u8 POP4[16] = { 0,1,1,2, 1,2,2,3, 1,2,2,3, 2,3,3,4 };
-    int x0 = g_aa_minx, y0 = g_aa_miny;
-    int w = g_aa_maxx - x0 + 1;
-    int h = g_aa_maxy - y0 + 1;
-    for (int r = y0; r <= g_aa_maxy; ++r) {
-        u16* sr = &g_aa_sub[r * AA_W];
-        u8*  cr = &g_aa_cov[r * AA_W];
-        for (int c = x0; c <= g_aa_maxx; ++c) {
-            u16 m = sr[c];
-            if (m == 0u) {
-                cr[c] = 0;
-            } else {
-                u32 cnt = POP4[m & 15u] + POP4[(m >> 4) & 15u] + POP4[(m >> 8) & 15u] + POP4[m >> 12];
-                u32 v = cnt << 4;
-                cr[c] = (u8)(v >= 255u ? 255u : v);
-                sr[c] = 0;
-            }
-        }
-    }
-    op1f_paint_mask(canvas, AA_X0 + x0, AA_Y0 + y0, w, h, &g_aa_cov[y0 * AA_W + x0], AA_W, col);
-}
+// ---- Direct native line thunderbolt rendering (no 4x4 subpixel rasterizer) ----
 
 // ---- 3D Wireframe / Monoline Air Raid Siren (Otherside-style Q10 projection) ----
 static int sin64_q10(int idx64) {
@@ -529,10 +436,8 @@ static void draw_thunderbolt_side(
         int scale_q8 = 44 + s * 42;
         int amp = (amp_base * scale_q8) >> 8;
         int ny = mid_y + zig * (amp >> 1) - ((lfo * amp) >> 16);
-        int r = base_r + ((s * 3) >> 2);
-        aa_begin();
-        aa_line_scr(px, py, nx, ny, r);
-        aa_flush(canvas, col);
+        int w = base_r + (s >> 2);
+        op1f_paint_line(canvas, px, py, nx, ny, w, col);
         px = nx;
         py = ny;
     }
@@ -668,6 +573,9 @@ extern "C" int dubsiren_input(const Op1fInput* ev) {
 
     if ((ev->what == OP1F_DOWN || ev->what == OP1F_DOWN_SHIFT) && ev->key == 0u) {
         g_help_open = !g_help_open;
+        return 1;
+    }
+    if (g_help_open) {
         return 1;
     }
 

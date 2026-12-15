@@ -704,6 +704,8 @@ extern "C" void drift_run(unsigned host, unsigned how) {
     unsigned m = op1f_mask();
     if (how == OP1F_RUN_STOP) {
         g_st.running = false;
+        g_st.help_open = false;
+        g_st.preset_open = false;
         stop_all_locked();
         for (int n = 0; n < 128; ++n) {
             if (g_st.live_note_on[n]) {

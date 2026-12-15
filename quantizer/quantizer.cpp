@@ -912,28 +912,35 @@ struct QuantizeViewSnapshot {
     bool decouple_swing_vel;
 };
 
-// Composite RGB565 buffer for the 3D dimetric ribbon (top full width) & 1-octave keyboard (center bottom)
-constexpr int MID_X = 16;
-constexpr int MID_Y = 56;
-constexpr int MID_W = 448;  // x = 16..463
-constexpr int MID_H = 164;  // y = 56..219
-static unsigned short s_mid_buf[MID_W * MID_H];
+// RGB565 buffer for the 1-octave isometric keyboard (center bottom)
+constexpr int KB_X = 146;
+constexpr int KB_Y = 166;
+constexpr int KB_W = 190;  // x = 146..335
+constexpr int KB_H = 40;   // y = 166..205
+static unsigned short s_kb_buf[KB_W * KB_H];
+static bool s_kb_valid = false;
+static int s_kb_key_scale_idx = -1;
+static bool s_kb_scale_off = false;
+static int s_kb_strum_idx = -1;
+static int s_kb_arp_idx = -1;
+static bool s_kb_enc4_select_strum = false;
+static unsigned s_kb_playing_pc_mask = 0u;
 
 static inline void mid_put(int sx, int sy, unsigned short col) {
-    int lx = sx - MID_X;
-    int ly = sy - MID_Y;
-    if (lx >= 0 && lx < MID_W && ly >= 0 && ly < MID_H) {
-        s_mid_buf[ly * MID_W + lx] = col;
+    int lx = sx - KB_X;
+    int ly = sy - KB_Y;
+    if (lx >= 0 && lx < KB_W && ly >= 0 && ly < KB_H) {
+        s_kb_buf[ly * KB_W + lx] = col;
     }
 }
 
 static void mid_hline(int x0, int x1, int y, unsigned short col) {
-    if (y < MID_Y || y >= MID_Y + MID_H) return;
+    if (y < KB_Y || y >= KB_Y + KB_H) return;
     if (x0 > x1) { int t = x0; x0 = x1; x1 = t; }
-    if (x0 < MID_X) x0 = MID_X;
-    if (x1 >= MID_X + MID_W) x1 = MID_X + MID_W - 1;
+    if (x0 < KB_X) x0 = KB_X;
+    if (x1 >= KB_X + KB_W) x1 = KB_X + KB_W - 1;
     if (x0 > x1) return;
-    unsigned short* row = &s_mid_buf[(y - MID_Y) * MID_W - MID_X];
+    unsigned short* row = &s_kb_buf[(y - KB_Y) * KB_W - KB_X];
     for (int x = x0; x <= x1; ++x) {
         row[x] = col;
     }
@@ -1025,12 +1032,7 @@ static void draw_iso_box_buf(
     mid_line(x0, y1, x0, y0, outline);
 }
 
-static void draw_square_note_buf(int x0, int cy, int w, int half_h, unsigned short col) {
-    if (w < 1) w = 1;
-    mid_fill_rect(x0, cy - half_h, w - 1, half_h * 2, col);
-}
-
-static void render_dimetric_ribbon_buf(const QuantizeViewSnapshot& snap) {
+static void render_dimetric_ribbon_direct(void* canvas, const QuantizeViewSnapshot& snap) {
     static const int RATE_STEPS[NUM_RATE_DIVS] = { 16, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48 };
     int r_idx = snap.rate_idx;
     bool repeat_on = (!snap.rate_off) && (r_idx > 0);
@@ -1048,17 +1050,17 @@ static void render_dimetric_ribbon_buf(const QuantizeViewSnapshot& snap) {
     constexpr int grid_y1 = 133;
     constexpr int half_h = 7;
 
-    const unsigned short col_grid_dark  = OP1F_COLOUR(0x13, 0x19, 0x1F);
-    const unsigned short col_dark_slate = OP1F_COLOUR(0x23, 0x2D, 0x36);
-    const unsigned short col_blue       = OP1F_COLOUR(0x4A, 0x77, 0x9D);
-    const unsigned short col_ochre      = OP1F_COLOUR(0x9E, 0x7B, 0x4F);
-    const unsigned short col_white      = OP1F_COLOUR(0xD2, 0xD4, 0xC8);
+    const unsigned col_grid_dark  = OP1F_COLOUR(0x13, 0x19, 0x1F);
+    const unsigned col_dark_slate = OP1F_COLOUR(0x23, 0x2D, 0x36);
+    const unsigned col_blue       = OP1F_COLOUR(0x4A, 0x77, 0x9D);
+    const unsigned col_ochre      = OP1F_COLOUR(0x9E, 0x7B, 0x4F);
+    const unsigned col_white      = OP1F_COLOUR(0xD2, 0xD4, 0xC8);
 
-    mid_hline(ribbon_start_x, ribbon_start_x + ribbon_total_w, row_y, col_dark_slate);
+    op1f_paint_line(canvas, ribbon_start_x, row_y, ribbon_start_x + ribbon_total_w, row_y, 1, col_dark_slate);
     for (int s = 0; s <= 16; ++s) {
         int gx = ribbon_start_x + div_round_step(static_cast<unsigned>(s * ribbon_total_w), 16);
-        unsigned short gcol = ((s & 3) == 0) ? col_dark_slate : col_grid_dark;
-        mid_line(gx, grid_y0, gx, grid_y1, gcol);
+        unsigned gcol = ((s & 3) == 0) ? col_dark_slate : col_grid_dark;
+        op1f_paint_line(canvas, gx, grid_y0, gx, grid_y1, 1, gcol);
     }
 
     int g_idx = wrap_mod(snap.gate_idx, NUM_GATES);
@@ -1131,13 +1133,14 @@ static void render_dimetric_ribbon_buf(const QuantizeViewSnapshot& snap) {
             if (note_w > max_w) note_w = max_w;
         }
 
-        unsigned short dot_col = col_dark_slate;
+        unsigned dot_col = col_dark_slate;
         if (repeat_on) {
             if (i == active_step) dot_col = col_white;
             else if (snap.swing_gate_flash && (!snap.flash_swing_only || swung_step[i])) dot_col = col_ochre;
             else dot_col = col_blue;
         }
-        draw_square_note_buf(draw_xs[i], row_y, note_w, half_h, dot_col);
+        if (note_w < 1) note_w = 1;
+        op1f_paint_box(canvas, draw_xs[i], row_y - half_h, note_w, half_h * 2 + 1, dot_col);
     }
 }
 
@@ -1308,13 +1311,30 @@ void render_native_page_locked(const Op1fFrame* now, const QuantizeViewSnapshot&
     paint_op_text(canvas, gate_right - gate_vw, top_val_y, gate_txt, gate_col, 12, 18, 3, 1);
 
     // Full-width Repeat ribbon + center-bottom F-starting keyboard
-    constexpr int buf_len = MID_W * MID_H;
-    for (int i = 0; i < buf_len; ++i) {
-        s_mid_buf[i] = static_cast<unsigned short>(COL_BLACK);
+    render_dimetric_ribbon_direct(canvas, snap);
+
+    bool kb_dirty = !s_kb_valid ||
+        s_kb_key_scale_idx != snap.key_scale_idx ||
+        s_kb_scale_off != snap.scale_off ||
+        s_kb_strum_idx != snap.strum_idx ||
+        s_kb_arp_idx != snap.arp_idx ||
+        s_kb_enc4_select_strum != snap.enc4_select_strum ||
+        s_kb_playing_pc_mask != snap.playing_pc_mask;
+    if (kb_dirty) {
+        constexpr int buf_len = KB_W * KB_H;
+        for (int i = 0; i < buf_len; ++i) {
+            s_kb_buf[i] = static_cast<unsigned short>(COL_BLACK);
+        }
+        render_iso_keyboard_buf(snap);
+        s_kb_key_scale_idx = snap.key_scale_idx;
+        s_kb_scale_off = snap.scale_off;
+        s_kb_strum_idx = snap.strum_idx;
+        s_kb_arp_idx = snap.arp_idx;
+        s_kb_enc4_select_strum = snap.enc4_select_strum;
+        s_kb_playing_pc_mask = snap.playing_pc_mask;
+        s_kb_valid = true;
     }
-    render_dimetric_ribbon_buf(snap);
-    render_iso_keyboard_buf(snap);
-    op1f_paint_block(canvas, MID_X, MID_Y, MID_W, MID_H, s_mid_buf, MID_W, -1);
+    op1f_paint_block(canvas, KB_X, KB_Y, KB_W, KB_H, s_kb_buf, KB_W, -1);
 
     // Either side of keyboard graphic (20px bottom padding -> bottom y = 204): E3 (SCALE) left, E4 (STRUM / ARP) right
     constexpr int side_lbl_y = 168;
@@ -1414,6 +1434,7 @@ extern "C" void quantizer_run(unsigned host, unsigned how) {
         g_state.running = false;
         g_state.page_requested = false;
         g_state.stand_in_set = false;
+        g_state.help_open = false;
     } else if (how == OP1F_RUN_ON) {
         g_state.running = true;
         g_state.page_requested = false;

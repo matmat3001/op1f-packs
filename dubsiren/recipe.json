@@ -23,7 +23,7 @@
       {
         "kind": "memory",
         "name": "dub_mem",
-        "bytes": 1048576,
+        "bytes": 393216,
         "align": 32
       },
       {
@@ -59,7 +59,7 @@
         "kind": "stage",
         "name": "dub_fx",
         "point": "instrument",
-        "cycles": 60000,
+        "cycles": 42000,
         "listens": false,
         "memory": "dub_mem",
         "process": "dubsiren_stage"

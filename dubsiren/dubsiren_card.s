@@ -51,7 +51,7 @@ op1f_card_dubsiren_ask_0:
     .fill 9, 1, 0
     .long 0
     .long 0
-    .long 1048576
+    .long 393216
     .long 32
 .size op1f_card_dubsiren_ask_0, .-op1f_card_dubsiren_ask_0
 .global op1f_card_dubsiren_ask_1
@@ -204,7 +204,7 @@ op1f_card_dubsiren_ask_2:
     .long 0
     .long 0
     .long 1
-    .long 60000
+    .long 42000
     .long 1
     .long dubsiren_stage
 .size op1f_card_dubsiren_ask_2, .-op1f_card_dubsiren_ask_2
