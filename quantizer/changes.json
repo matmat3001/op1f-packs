@@ -2,6 +2,7 @@
   "changes": [
     {
       "version": 3,
+      "date": "2026-12-15",
       "items": [
         "Initial beta release: note repeater, scale quantizer, strum, arp, 5 swing styles, and velocity accents."
       ]

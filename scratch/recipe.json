@@ -1,0 +1,69 @@
+{
+  "about": "BPM-locked turntable scratch synth engine with 12 built-in vinyl sources, 12 scratch patterns, and tape dub delay.",
+  "name": "scratch",
+  "version": 1,
+  "interface": 1,
+  "build": "build_scratch",
+  "sources": [
+    "packs/scratch/scratch.cpp",
+    "packs/scratch/scratch_card.s"
+  ],
+  "works_with": [],
+  "serves": [],
+  "exports": [],
+  "pictures": [],
+  "card": {
+    "level": 10,
+    "frame": "scratch_frame",
+    "pick": null,
+    "pictures": false,
+    "input": "scratch_input",
+    "folders": [],
+    "asks": [
+      {
+        "kind": "memory",
+        "name": "scratch_mem",
+        "bytes": 327680,
+        "align": 32
+      },
+      {
+        "kind": "engine",
+        "name": "scratch",
+        "stereo": false,
+        "cycles": 32000,
+        "voice_bytes": 64,
+        "voice_align": 32,
+        "render": "scratch_render",
+        "reset": "scratch_reset",
+        "shown": "scratch_shown",
+        "params": [
+          { "name": "source", "low": 0, "high": 12, "start": 0 },
+          { "name": "swing", "low": 0, "high": 10, "start": 0 },
+          { "name": "pitch", "low": -12, "high": 12, "start": 0 },
+          { "name": "delay", "low": 0, "high": 100, "start": 50 },
+          { "name": "sw style", "low": 0, "high": 4, "start": 0 },
+          { "name": "dly time", "low": 0, "high": 7, "start": 3 }
+        ],
+        "sounds": [
+          { "name": "ahhh", "file": "ahhh.json" },
+          { "name": "fresh", "file": "fresh.json" },
+          { "name": "kick", "file": "kick.json" },
+          { "name": "snare", "file": "snare.json" }
+        ]
+      },
+      {
+        "kind": "stage",
+        "name": "scratch_fx",
+        "point": "instrument",
+        "cycles": 20000,
+        "listens": false,
+        "memory": "scratch_mem",
+        "process": "scratch_stage"
+      }
+    ]
+  },
+  "marks": [],
+  "named": true,
+  "sum": true,
+  "path": null
+}

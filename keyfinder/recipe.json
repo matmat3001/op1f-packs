@@ -1,0 +1,55 @@
+{
+  "about": "Standalone real-time chord, key/scale, and source readability utility with per-Tape global scale.",
+  "name": "keyfinder",
+  "version": 1,
+  "interface": 1,
+  "build": "build_keyfinder",
+  "sources": [
+    "packs/keyfinder/keyfinder.cpp",
+    "packs/keyfinder/keyfinder_card.s"
+  ],
+  "works_with": [],
+  "serves": [],
+  "exports": [],
+  "pictures": [],
+  "card": {
+    "level": 7,
+    "frame": "keyfinder_frame",
+    "pick": null,
+    "pictures": false,
+    "input": "keyfinder_input",
+    "folders": [],
+    "asks": [
+      {
+        "kind": "memory",
+        "name": "kf_mem",
+        "bytes": 4096,
+        "align": 32
+      },
+      {
+        "kind": "stage",
+        "name": "kf_listen",
+        "point": "master_in",
+        "cycles": 18000,
+        "listens": true,
+        "memory": "kf_mem",
+        "process": "keyfinder_process"
+      },
+      {
+        "kind": "keeps",
+        "name": "kf_tape",
+        "changed": "keyfinder_kept_changed",
+        "keys": [
+          {
+            "name": "kf_scale",
+            "files": ["tape"]
+          }
+        ]
+      }
+    ]
+  },
+  "marks": [],
+  "named": true,
+  "sum": true,
+  "path": null
+}

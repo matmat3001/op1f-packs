@@ -2,6 +2,7 @@
   "changes": [
     {
       "version": 2,
+      "date": "2026-12-11",
       "items": [
         "Initial beta release: Mid/Side and stereo imaging utility."
       ]

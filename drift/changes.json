@@ -2,6 +2,7 @@
   "changes": [
     {
       "version": 1,
+      "date": "2026-12-15",
       "items": [
         "Initial beta release: 16-row polyrhythmic step sequencer with per-row swing, drift, and 5 swing styles."
       ]

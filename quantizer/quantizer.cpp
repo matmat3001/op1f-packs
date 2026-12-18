@@ -1801,7 +1801,7 @@ extern "C" void quantizer_frame(const Op1fFrame* now) {
         }
     }
 
-    bool need_stand_in = (now->canvas != nullptr && now->mode == 7u &&
+    bool need_stand_in = (g_state.running && now->canvas != nullptr && now->mode == 7u &&
                           now->page != &op1f_card_quantizer && !g_state.stand_in_set);
     if (need_stand_in) {
         g_state.stand_in_set = true;
@@ -1862,7 +1862,7 @@ extern "C" void quantizer_frame(const Op1fFrame* now) {
 }
 
 extern "C" int quantizer_input(const Op1fInput* ev) {
-    if (!ev || ev->bytes < 36) return 0;
+    if (!ev || ev->bytes < 36 || !ev->mine) return 0;
 
     NoteAction act = make_empty_action();
 
